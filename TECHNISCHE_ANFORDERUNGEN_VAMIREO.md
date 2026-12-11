@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Dokument** | Technische Anforderungen VAMIREO – verbindliche Grundausstattung aller Anwendungen der VAMIREO-Reihe |
-| **Fassung** | 1.1, Stand 11.12.2026 |
-| **Status** | Mit dem Auftraggeber abgestimmt am 11.12.2026 (Abschnitt 17). Noch offen: gemeinsame Anmeldung (TA-OE-04) und Lizenz (TA-OE-08). |
+| **Fassung** | 1.2, Stand 11.12.2026 |
+| **Status** | Mit dem Auftraggeber abgestimmt am 11.12.2026 (Abschnitt 17). Noch offen sind nur Einzelheiten zum zentralen Anmeldedienst (TA-OE-11). |
 | **Ablage** | Repository `tomi-w80/VAMIREO.sys` – die einzige gültige Fassung. Anwendungen verweisen darauf, statt sie zu kopieren. |
 | **Grundlage** | Erfahrungen aus VAMIREO.recruiting (0.1.0–0.5.4) und dem VAMIREO-Gesamtsystem mit VAMIREO.doku, .project, .erp und .sys (bis 0.37.5) |
 | **Geltungsbereich** | Jede **neue** Anwendung der Reihe (im Folgenden „Anwendung“, z. B. VAMIREO.xyz). Bestehende Anwendungen werden schrittweise angeglichen (Abschnitt 16). |
@@ -15,6 +15,7 @@
 |---|---|---|
 | 1.0 | 11.12.2026 | Erster Entwurf |
 | 1.1 | 11.12.2026 | Entscheidungen des Auftraggebers eingearbeitet: Administration nur lokal mit Zwei-Faktor (immer an), Logo austauschbar mit VAMIREO als Branding, eigenständige Anwendungen, Technik nach dem Muster von recruiting, E-Mail statt Push; Abschnitt 7.5 zur gemeinsamen Anmeldung |
+| 1.2 | 11.12.2026 | Gemeinsame Anmeldung über einen zentralen Anmeldedienst als Anforderung (Abschnitt 7.5); Lizenz GNU GPL v3 für alle Anwendungen (TA-G11) |
 
 ## 0. Zweck und Verbindlichkeit
 
@@ -60,6 +61,7 @@ nachverfolgt werden kann.
 | TA-G08 | **Barrierefreiheit:** WCAG 2.2 Stufe AA für alle Seiten, im hellen und dunklen Modus. | MUSS |
 | TA-G09 | **Keine Platzhalter als fertig:** Nicht umgesetzte Funktionen sind in der Oberfläche nicht sichtbar. | MUSS |
 | TA-G10 | **Keine Geheimnisse** im Repository, in Logs oder API-Antworten. | MUSS |
+| TA-G11 | **Lizenz:** GNU General Public License Version 3 (GPL-3.0-or-later) für alle Anwendungen; Lizenztext in `LICENSE`, Hinweis in Software-Info. Neue Abhängigkeiten müssen mit der GPL v3 vereinbar sein. | MUSS |
 
 ## 2. Technische Referenzarchitektur
 
@@ -233,7 +235,7 @@ und mit diesen Bezeichnungen. Anwendungseigene Verwaltungsseiten kommen in eine 
 | Kennung | Anforderung | Stufe |
 |---|---|---|
 | TA-A01 | Es gibt **AD-Konten** (Anmeldung mit dem Windows-Konto) und **lokale Konten** (Passwort in der Anwendung). Beide sind gleichzeitig möglich. | MUSS |
-| TA-A02 | Die Anmeldeseite hat **ein** Formular. Die Anwendung erkennt am Konto, ob gegen das AD oder lokal geprüft wird. | MUSS |
+| TA-A02 | Die Anmeldeseite hat **ein** Formular für AD- und lokale Konten; die Anwendung erkennt am Konto, ob gegen das AD oder lokal geprüft wird. Ist die gemeinsame Anmeldung eingerichtet, gilt TA-SSO02. | MUSS |
 | TA-A03 | **Neue Konten haben keine Rechte.** Rollen werden ausschließlich in der Anwendung vergeben, nie aus AD-Gruppen abgeleitet. | MUSS |
 | TA-A04 | **Systemadministration hat keine fachlichen Rechte** und kann sich selbst keine Rollen geben. Fachliche und Sys-Rechte sind getrennte Rollen. | MUSS |
 | TA-A05 | Ein lokales Konto mit AD-Namen wird nie still übernommen, sondern ausdrücklich „auf AD umgestellt“. | MUSS |
@@ -274,22 +276,48 @@ und mit diesen Bezeichnungen. Anwendungseigene Verwaltungsseiten kommen in eine 
 | TA-R03 | **Jede fachliche Aktion wird auf dem Server autorisiert** (Recht und Geltungsbereich, objektbezogen). Ein automatischer Test schlägt fehl, wenn ein Endpunkt ohne Rechteprüfung hinzukommt. | MUSS |
 | TA-R04 | An- und Abmeldungen, fehlgeschlagene Anmeldungen und Rechteänderungen werden protokolliert. | MUSS |
 
-### 7.5 Gemeinsame Anmeldung über alle Anwendungen (Ausbaustufe)
+### 7.5 Gemeinsame Anmeldung über alle Anwendungen (Single Sign-on)
 
 Weil alle Anwendungen gegen dasselbe AD prüfen, sind Benutzername und Passwort überall gleich.
-Angemeldet werden muss man sich heute aber in **jeder** Anwendung einzeln. Eine gemeinsame Anmeldung
-(Single Sign-on) ist technisch möglich, auf zwei Wegen:
+Ziel ist, dass man sich **einmal** anmeldet und dann zwischen allen VAMIREO-Anwendungen wechseln kann,
+ohne sich erneut anzumelden. Geprüfte Wege:
 
 | Weg | So funktioniert es | Vorteile | Nachteile |
 |---|---|---|---|
-| **A: Windows-Anmeldung** (Kerberos, „integrierte Windows-Authentifizierung“) | Der Browser meldet die Person mit ihrer Windows-Anmeldung an. Auf Domänen-PCs entfällt die Eingabe ganz. | kein zusätzlicher Dienst; jede Anwendung bleibt eigenständig | nur auf Windows-PCs in der Domäne und im internen Netz; nicht auf Smartphones und Tablets (PWA); je Anwendung ein Dienstkonto mit Schlüsseldatei im AD |
-| **B: Zentraler Anmeldedienst** (selbst gehostet, z. B. Keycloak, Standard OpenID Connect) | Ein eigener Container prüft gegen das AD. Wer dort angemeldet ist, ist in allen VAMIREO-Anwendungen angemeldet; Abmelden wirkt überall. | funktioniert auf allen Geräten und in der App; Anmeldeseite und Regeln an einer Stelle | ein zusätzlicher Dienst, der betrieben, gesichert und aktualisiert werden muss; fällt er aus, geht keine AD-Anmeldung |
+| **A: Windows-Anmeldung** (Kerberos, „integrierte Windows-Authentifizierung“) | Der Browser meldet die Person mit ihrer Windows-Anmeldung an. | auf Domänen-PCs keine Eingabe | nur auf Windows-PCs in der Domäne und im internen Netz; nicht auf Smartphones, Tablets und der App |
+| **B: Zentraler Anmeldedienst** (selbst gehostet, Standard OpenID Connect) | Ein eigener Dienst prüft gegen das AD. Wer dort angemeldet ist, ist in allen Anwendungen angemeldet; Abmelden wirkt überall. | alle Geräte und die App; Anmeldung und Regeln an einer Stelle | zusätzlicher Dienst, der betrieben, gesichert und aktualisiert werden muss |
+
+**Festlegung:** Weg **B**. Der zentrale Anmeldedienst („VAMIREO-Anmeldedienst“) ist ein eigenes, eigenständig
+betriebenes Projekt. Weg A kann der Anmeldedienst zusätzlich anbieten, damit Domänen-PCs ohne Eingabe
+angemeldet werden (TA-SSO12).
+
+**Anforderungen an jede Anwendung**
 
 | Kennung | Anforderung | Stufe |
 |---|---|---|
-| TA-SSO01 | Die Anmeldung ist im Code so gekapselt, dass später ein zentraler Anmeldedienst (OpenID Connect) ergänzt werden kann, ohne Rechte, Sitzungen oder Kontenverwaltung umzubauen. | SOLL |
-| TA-SSO02 | Auch mit gemeinsamer Anmeldung bleibt die **lokale Administrationsanmeldung mit Zwei-Faktor in jeder Anwendung** erhalten (TA-P01). Rollen und Rechte werden weiterhin je Anwendung vergeben. | MUSS |
-| TA-SSO03 | Die gemeinsame Anmeldung selbst ist eine Ausbaustufe; sie wird erst nach Entscheidung TA-OE-04 umgesetzt. | KANN |
+| TA-SSO01 | Jede Anwendung unterstützt die Anmeldung über den VAMIREO-Anmeldedienst mit **OpenID Connect** (Authorization Code Flow mit PKCE). Sie wird in Sys → Anbindungen → „Gemeinsame Anmeldung“ eingerichtet (Adresse des Anmeldedienstes, Client-Kennung; das Client-Geheimnis steht nur in der `.env`) und hat einen Verbindungstest. | MUSS |
+| TA-SSO02 | Ist die gemeinsame Anmeldung eingerichtet, zeigt die Anmeldeseite „Mit VAMIREO-Konto anmelden“ als Hauptweg. Darunter bleibt die **lokale Anmeldung**, ausdrücklich für die Administration. | MUSS |
+| TA-SSO03 | **Die Administration bleibt lokal:** Die lokale Anmeldung mit Zwei-Faktor funktioniert in jeder Anwendung immer, auch wenn der Anmeldedienst ausfällt (TA-P01). Über den Anmeldedienst angemeldete Konten erhalten keine Sys-Rechte. | MUSS |
+| TA-SSO04 | Tokens verarbeitet nur das Backend. Der Browser erhält ausschließlich das Sitzungs-Cookie der Anwendung (TA-R01); keine Tokens im Browser-Speicher. | MUSS |
+| TA-SSO05 | Das Backend prüft Signatur, Aussteller, Empfänger, Gültigkeit und `nonce` der Tokens. Die Verbindung zum Anmeldedienst ist verschlüsselt, das Zertifikat wird geprüft (eigene CA möglich); die Prüfung ist nicht abschaltbar. | MUSS |
+| TA-SSO06 | Zuordnung des Kontos über die unveränderliche AD-Kennung (`objectGUID`), die der Anmeldedienst mitliefert. Ein Konto, das sich bisher direkt über LDAP angemeldet hat, wird automatisch dasselbe Konto (TA-L05). | MUSS |
+| TA-SSO07 | **Zugang je Anwendung:** Die Anwendung prüft weiter **ihre eine Zugangsgruppe** (TA-L04), anhand der Gruppen, die der Anmeldedienst mitliefert. Wer angemeldet, aber nicht in der Gruppe ist, erhält eine verständliche Meldung. | MUSS |
+| TA-SSO08 | **Rollen und Rechte bleiben in der Anwendung.** Der Anmeldedienst sagt nur, wer jemand ist, nicht was er darf (TA-A03). | MUSS |
+| TA-SSO09 | **Gemeinsames Abmelden:** Abmelden in einer Anwendung meldet beim Anmeldedienst und damit in allen Anwendungen ab (Front-Channel- bzw. Back-Channel-Logout). Sperrt der Anmeldedienst eine Person, enden ihre Sitzungen spätestens nach der Nachprüffrist (TA-L07). | MUSS |
+| TA-SSO10 | Die direkte LDAP-Anmeldung (Abschnitt 7.2) bleibt einbaubar. Sie ist ausgeschaltet, solange die gemeinsame Anmeldung aktiv ist, und lässt sich bei einem längeren Ausfall des Anmeldedienstes von der Administration wieder einschalten (protokolliert). | SOLL |
+| TA-SSO11 | Ohne eingerichteten Anmeldedienst arbeitet die Anwendung wie bisher mit direkter LDAP-Anmeldung. | MUSS |
+
+**Anforderungen an den VAMIREO-Anmeldedienst**
+
+| Kennung | Anforderung | Stufe |
+|---|---|---|
+| TA-SSO12 | Selbst gehostet als eigener Docker-Compose-Stack; vorgeschlagene Software: **Keycloak** (Open Source, Apache-2.0, OpenID Connect, AD-Anbindung, optional Kerberos für Domänen-PCs). | MUSS |
+| TA-SSO13 | Anbindung an das AD nur lesend und verschlüsselt (LDAPS/StartTLS mit Zertifikatsprüfung), keine Passwörter im Anmeldedienst gespeichert, keine Änderungen im AD. | MUSS |
+| TA-SSO14 | Anmeldeseite im VAMIREO-Erscheinungsbild mit Organisationslogo, ohne externe Schriften oder Skripte (TA-G02), barrierefrei (TA-G08), auf Deutsch. | MUSS |
+| TA-SSO15 | Jede Anwendung ist ein eigener Client mit eigenem Geheimnis und fest eingetragenen Rücksprungadressen. | MUSS |
+| TA-SSO16 | Sitzungsdauer und Inaktivitätsgrenze zentral einstellbar (Richtwert: 30 Minuten Inaktivität, 10 Stunden höchstens); Begrenzung von Anmeldeversuchen. | MUSS |
+| TA-SSO17 | Ereignisprotokoll (Anmeldungen, Fehlversuche, Abmeldungen) ohne Passwörter; Backup, Update und Wiederherstellung wie bei jeder VAMIREO-Anwendung (TA-B05, TA-B06). | MUSS |
+| TA-SSO18 | Zwei-Faktor-Anmeldung für AD-Konten im Anmeldedienst ist möglich, aber nicht vorgegeben. | KANN |
 
 ### 7.6 Profilbild
 
@@ -453,6 +481,7 @@ vamireo-<name>/
 - [ ] Sys-Pflichtgliederung vollständig (Abschnitt 5.1)
 - [ ] Organisation mit Logo-Upload (TA-O01–O05)
 - [ ] AD-Anbindung mit geprüftem Zertifikat, eine Zugangsgruppe, Verbindungstest (TA-L01–L09)
+- [ ] Gemeinsame Anmeldung über den VAMIREO-Anmeldedienst einrichtbar, lokale Administration unabhängig davon (TA-SSO01–SSO11)
 - [ ] Lokale Administration mit nicht abschaltbarer Zwei-Faktor-Anmeldung (TA-P01–P06)
 - [ ] E-Mail-Versand mit Warteschlange, Vorlagen, Protokoll und Schnittstelle für den Anwendungsbereich (TA-M01–M09)
 - [ ] Software-Info mit Release-Stand, Changelog, Handbuch durchsuchbar und druckbar (Abschnitt 9)
@@ -472,6 +501,8 @@ vamireo-<name>/
 | Links zu anderen Anwendungen | drei feste Felder (doku, erp, project) | Module im selben System; kein Link zu recruiting |
 | AD-Anbindung mit Zertifikatsprüfung | vorhanden, beim Auftraggeber bestätigt | vorhanden (ADR 0011), gegen das echte AD noch nicht erprobt |
 | Lokale Administration mit Zwei-Faktor | TOTP vorhanden; Pflicht für Sys-Rechte, aber **abschaltbar** | **fehlt** (laut README vor 1.0.0 offen) |
+| Gemeinsame Anmeldung (OpenID Connect) | fehlt | fehlt |
+| Lizenz GPL v3 | GPL v3 im Repository (OE-29 dort noch offen) | GPL v3 oder später |
 | Sys-Rechte nur für lokale Konten | **nicht erzwungen**: AD-Konten können Sys-Rollen erhalten | nicht erzwungen |
 | Technik nach Muster recruiting | Muster | PostgreSQL 16, React 18, eigene Jobtabelle statt Celery |
 | E-Mail-Versand für den Anwendungsbereich | vorhanden (Warteschlange, Vorlagen, Protokoll) | vorhanden (ADR 0008, Worker) |
@@ -501,10 +532,11 @@ Zwei-Faktor-Anmeldung. Ein Umstieg des Gesamtsystems auf die Technik von recruit
 | TA-OE-01 | Dürfen AD-Konten Sys-Rechte erhalten? | **Entschieden 11.12.2026:** Nein. Die Anmeldung als Administration muss immer ohne AD funktionieren (TA-P01). |
 | TA-OE-02 | Ist die Zwei-Faktor-Pflicht für Administration abschaltbar? | **Entschieden 11.12.2026:** Nein, für administrative lokale Konten immer eingeschaltet (TA-P03). |
 | TA-OE-03 | Organisationslogo oder VAMIREO-Logo oben links? | **Entschieden 11.12.2026:** Oben links austauschbar (Organisationslogo), VAMIREO sonst sichtbar als Branding (TA-K01, TA-O05). |
-| TA-OE-04 | Gemeinsame Anmeldung (Single Sign-on) über alle Anwendungen? | **Offen.** Möglich über Windows-Anmeldung oder einen zentralen Anmeldedienst (Abschnitt 7.5). Empfehlung: zentraler Anmeldedienst als spätere Ausbaustufe, sobald mehrere Anwendungen im Echtbetrieb sind; bis dahin Anmeldung je Anwendung mit denselben AD-Zugangsdaten. |
+| TA-OE-04 | Gemeinsame Anmeldung (Single Sign-on) über alle Anwendungen? | **Entschieden 11.12.2026:** Ja, als Anforderung über einen zentralen Anmeldedienst mit OpenID Connect (Abschnitt 7.5). Die lokale Administration bleibt in jeder Anwendung. |
 | TA-OE-05 | Eigenständige Anwendungen oder Module eines Gesamtsystems? | **Entschieden 11.12.2026:** Eigenständig, um Konflikte zwischen den Anwendungen zu vermeiden (TA-G03). |
 | TA-OE-06 | Handbuch zusätzlich als fertige PDF-Datei? | Vorschlag: Drucken bzw. „als PDF speichern“ aus dem Browser reicht (TA-H06). |
 | TA-OE-07 | Navigationsfarbe nachträglich in Sys änderbar? | Vorschlag: nein, fest je Anwendung (TA-F01). |
-| TA-OE-08 | Einheitliche Lizenz? | **Offen.** VAMIREO-Gesamtsystem: GNU GPL v3 oder später; VAMIREO.recruiting: GPL v3 (dort OE-29 offen); VAMIREO.sys: GPL **v2**. |
+| TA-OE-08 | Einheitliche Lizenz? | **Entschieden 11.12.2026:** GNU GPL v3 für alle Anwendungen (TA-G11); VAMIREO.sys von GPL v2 auf v3 umgestellt. |
 | TA-OE-09 | Welcher Technologie-Stand für neue Anwendungen? | **Entschieden 11.12.2026:** Muster von VAMIREO.recruiting (Abschnitt 2.1). |
 | TA-OE-10 | Push-Benachrichtigungen aufs Smartphone? | **Entschieden 11.12.2026:** Nein, klassisch per E-Mail (TA-BN04). |
+| TA-OE-11 | Einzelheiten zum VAMIREO-Anmeldedienst: Software (Vorschlag Keycloak), eigenes Repository, Adresse (z. B. `anmeldung.<domäne>`), Zeitpunkt der Einführung und welche Anwendungen zuerst angebunden werden. | **Offen.** Vorschlag: eigenes Repository `VAMIREO.login`; Einführung, sobald zwei Anwendungen im Echtbetrieb sind; zuerst VAMIREO.recruiting. |
