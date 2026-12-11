@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Dokument** | Technische Anforderungen VAMIREO – verbindliche Grundausstattung aller Anwendungen der VAMIREO-Reihe |
-| **Fassung** | 1.2, Stand 11.12.2026 |
+| **Fassung** | 1.3, Stand 11.12.2026 |
 | **Status** | Mit dem Auftraggeber abgestimmt am 11.12.2026 (Abschnitt 17). Noch offen sind nur Einzelheiten zum zentralen Anmeldedienst (TA-OE-11). |
 | **Ablage** | Repository `tomi-w80/VAMIREO.sys` – die einzige gültige Fassung. Anwendungen verweisen darauf, statt sie zu kopieren. |
-| **Grundlage** | Erfahrungen aus VAMIREO.recruiting (0.1.0–0.5.4) und dem VAMIREO-Gesamtsystem mit VAMIREO.doku, .project, .erp und .sys (bis 0.37.5) |
+| **Grundlage** | Erfahrungen aus VAMIREO.recruiting (0.1.0–0.5.5) und dem VAMIREO-Gesamtsystem mit VAMIREO.doku, .project, .erp und .sys (bis 0.37.5) |
 | **Geltungsbereich** | Jede **neue** Anwendung der Reihe (im Folgenden „Anwendung“, z. B. VAMIREO.xyz). Bestehende Anwendungen werden schrittweise angeglichen (Abschnitt 16). |
 
 **Änderungsverlauf**
@@ -16,6 +16,7 @@
 | 1.0 | 11.12.2026 | Erster Entwurf |
 | 1.1 | 11.12.2026 | Entscheidungen des Auftraggebers eingearbeitet: Administration nur lokal mit Zwei-Faktor (immer an), Logo austauschbar mit VAMIREO als Branding, eigenständige Anwendungen, Technik nach dem Muster von recruiting, E-Mail statt Push; Abschnitt 7.5 zur gemeinsamen Anmeldung |
 | 1.2 | 11.12.2026 | Gemeinsame Anmeldung über einen zentralen Anmeldedienst als Anforderung (Abschnitt 7.5); Lizenz GNU GPL v3 für alle Anwendungen (TA-G11) |
+| 1.3 | 11.12.2026 | Windows-Anmeldung (Kerberos) direkt in der Anwendung für Terminalserver und Domänen-PCs als erste Stufe der gemeinsamen Anmeldung (Abschnitt 7.5.1, TA-SSO19–SSO27); Abgleich mit VAMIREO.recruiting 0.5.5 (Abschnitt 16.1) |
 
 ## 0. Zweck und Verbindlichkeit
 
@@ -319,6 +320,30 @@ angemeldet werden (TA-SSO12).
 | TA-SSO17 | Ereignisprotokoll (Anmeldungen, Fehlversuche, Abmeldungen) ohne Passwörter; Backup, Update und Wiederherstellung wie bei jeder VAMIREO-Anwendung (TA-B05, TA-B06). | MUSS |
 | TA-SSO18 | Zwei-Faktor-Anmeldung für AD-Konten im Anmeldedienst ist möglich, aber nicht vorgegeben. | KANN |
 
+### 7.5.1 Erste Stufe: Windows-Anmeldung direkt in der Anwendung
+
+Auf den Windows-Terminalservern und Domänen-PCs ist der Benutzer bereits mit seinem AD-Konto
+angemeldet. Bis der zentrale Anmeldedienst (Weg B) läuft, prüft **jede Anwendung das Kerberos-Ticket
+selbst** (Weg A, ohne zusätzlichen Dienst). Damit entfällt dort die Eingabe von Benutzername und
+Passwort in allen Anwendungen, die das umsetzen. Auf Smartphones, Tablets und Geräten außerhalb der
+Domäne bleibt die Anmeldung mit Benutzername und Passwort. Umgesetzt erstmals in VAMIREO.recruiting
+0.5.5 (Administrationshandbuch dort §5.1).
+
+| Kennung | Anforderung | Stufe |
+|---|---|---|
+| TA-SSO19 | Die Anwendung nimmt die Windows-Anmeldung über **SPNEGO/Kerberos** an (HTTP-Header `Authorization: Negotiate`). Die Prüfung macht das Backend mit einer **Keytab** des Dienstkontos (SPN `HTTP/<Hostname der Anwendung>`); die Keytab liegt als Docker-Secret vor, nie im Repository oder in der Datenbank. | MUSS (für Anwendungen in der Terminalserver-Umgebung) |
+| TA-SSO20 | **Nur Kerberos mit AES** (Verschlüsselungstypen 17/18 oder neuer). NTLM wird abgelehnt; RC4/DES-Einträge in der Keytab werden in Sys als Problem angezeigt. | MUSS |
+| TA-SSO21 | Es gelten dieselben Regeln wie bei der LDAP-Anmeldung: Bereich (Realm) passt zur Einrichtung, Konto im AD aktiv, Mitglied der **einen Zugangsgruppe** (TA-L04), Kontoanlage ohne Rechte beim ersten Mal, Nachprüfung laufender Sitzungen (TA-L07). Das Ticket ersetzt nur die Passworteingabe. | MUSS |
+| TA-SSO22 | Wiederverwendete Tickets werden erkannt und abgewiesen (Replay-Schutz in der Datenbank, zusätzlich zur Kerberos-Bibliothek). | MUSS |
+| TA-SSO23 | Über die Windows-Anmeldung angemeldete Konten erhalten **keine Sys-Rechte** (TA-P01, TA-SSO03). Die lokale Anmeldung mit Zwei-Faktor bleibt auf der Anmeldeseite immer erreichbar. | MUSS |
+| TA-SSO24 | Einrichtung in Sys bei der AD-Anbindung: ein/aus, Kerberos-Bereich, automatische Anmeldung ein/aus; Statusanzeige der Keytab (Dienstprinzipal, Schlüsselversion, Verschlüsselungstyp) **ohne Schlüssel**; verständliche Hinweise bei Problemen. Ohne Einrichtung ist die Funktion unsichtbar und der Endpunkt antwortet mit 404. | MUSS |
+| TA-SSO25 | Die Anmeldeseite versucht die Windows-Anmeldung automatisch, wenn eingeschaltet; nach bewusstem Abmelden **nicht** sofort wieder. Die Schaltfläche „Mit Windows-Anmeldung anmelden“ steht zusätzlich zur Verfügung. Schlägt die Anmeldung fehl, erscheint ohne Wartezeit die normale Anmeldung. | MUSS |
+| TA-SSO26 | Der Endpunkt ist gegen Anmeldung von fremden Seiten geschützt (eigener Kopf `X-VAMIREO-Login`, sonst 400) und unterliegt der Anmeldebremse. Jede Anmeldung wird mit der Anmeldeart im Audit-Protokoll festgehalten. | MUSS |
+| TA-SSO27 | Die Browser-Einstellungen für die Terminalserver und Domänen-PCs werden per Gruppenrichtlinie verteilt (Edge/Chrome: `AuthServerAllowlist`, Intranetzone; Firefox: `network.negotiate-auth.trusted-uris`) und im Administrationshandbuch der Anwendung beschrieben. | MUSS |
+
+Kommt der zentrale Anmeldedienst (Weg B), übernimmt er die Windows-Anmeldung (TA-SSO12); die
+Anwendungen können ihre eigene Kerberos-Prüfung dann abschalten.
+
 ### 7.6 Profilbild
 
 | Kennung | Anforderung | Stufe |
@@ -482,6 +507,7 @@ vamireo-<name>/
 - [ ] Organisation mit Logo-Upload (TA-O01–O05)
 - [ ] AD-Anbindung mit geprüftem Zertifikat, eine Zugangsgruppe, Verbindungstest (TA-L01–L09)
 - [ ] Gemeinsame Anmeldung über den VAMIREO-Anmeldedienst einrichtbar, lokale Administration unabhängig davon (TA-SSO01–SSO11)
+- [ ] Windows-Anmeldung (Kerberos) für Terminalserver und Domänen-PCs, nur AES, ohne Sys-Rechte (TA-SSO19–SSO27)
 - [ ] Lokale Administration mit nicht abschaltbarer Zwei-Faktor-Anmeldung (TA-P01–P06)
 - [ ] E-Mail-Versand mit Warteschlange, Vorlagen, Protokoll und Schnittstelle für den Anwendungsbereich (TA-M01–M09)
 - [ ] Software-Info mit Release-Stand, Changelog, Handbuch durchsuchbar und druckbar (Abschnitt 9)
@@ -491,30 +517,31 @@ vamireo-<name>/
 
 ## 16. Abgleich mit den bestehenden Anwendungen
 
-### 16.1 Stand der Grundausstattung (11.12.2026)
+### 16.1 Stand der Grundausstattung (11.12.2026, recruiting mit 0.5.5 nachgeführt)
 
-| Anforderung | VAMIREO.recruiting 0.5.4 | VAMIREO (doku, project, erp, sys) 0.37.5 |
+| Anforderung | VAMIREO.recruiting 0.5.5 | VAMIREO (doku, project, erp, sys) 0.37.5 |
 |---|---|---|
 | Kopfzeile mit Glocke, Zahnrad, Profilbild | vorhanden | vorhanden |
 | Linke Navigation mit Reitern und Klappgruppen | vorhanden (recruiting \| sys) | vorhanden (Reiter je Modul, sys ist ein Modul) |
-| Organisationslogo oben links, Upload in Sys → Organisation | Logo-Upload unter Sys → Einstellungen, nicht unter Organisation | Upload unter Organisation, Nutzung für Berichte |
+| Organisationslogo oben links, Upload in Sys → Organisation | vorhanden (seit 0.5.5 unter Organisation) | Upload unter Organisation, Nutzung für Berichte |
 | Links zu anderen Anwendungen | drei feste Felder (doku, erp, project) | Module im selben System; kein Link zu recruiting |
 | AD-Anbindung mit Zertifikatsprüfung | vorhanden, beim Auftraggeber bestätigt | vorhanden (ADR 0011), gegen das echte AD noch nicht erprobt |
-| Lokale Administration mit Zwei-Faktor | TOTP vorhanden; Pflicht für Sys-Rechte, aber **abschaltbar** | **fehlt** (laut README vor 1.0.0 offen) |
+| Lokale Administration mit Zwei-Faktor | vorhanden, nicht abschaltbar (seit 0.5.5) | **fehlt** (laut README vor 1.0.0 offen) |
 | Gemeinsame Anmeldung (OpenID Connect) | fehlt | fehlt |
-| Lizenz GPL v3 | GPL v3 im Repository (OE-29 dort noch offen) | GPL v3 oder später |
-| Sys-Rechte nur für lokale Konten | **nicht erzwungen**: AD-Konten können Sys-Rollen erhalten | nicht erzwungen |
+| Windows-Anmeldung (Kerberos, Abschnitt 7.5.1) | vorhanden (seit 0.5.5; geprüft gegen ein Test-AD, Test auf dem Terminalserver ausstehend) | fehlt |
+| Lizenz GPL v3 | GPL v3 (OE-29 entschieden) | GPL v3 oder später |
+| Sys-Rechte nur für lokale Konten | erzwungen (seit 0.5.5) | nicht erzwungen |
 | Technik nach Muster recruiting | Muster | PostgreSQL 16, React 18, eigene Jobtabelle statt Celery |
 | E-Mail-Versand für den Anwendungsbereich | vorhanden (Warteschlange, Vorlagen, Protokoll) | vorhanden (ADR 0008, Worker) |
 | Software-Info mit Version und Changelog | vorhanden | vorhanden |
 | Handbuch automatisch aktuell | ja (aus `docs/` beim Bau) | ja (aus `handbuch.md` beim Bau) |
-| Handbuch durchsuchbar | **nein** | nur über den PDF-Betrachter |
-| Handbuch druckbar | **nein** (kein Druck-Layout) | ja (PDF mit Inhaltsverzeichnis) |
-| Als App installierbar (PWA) | **nein** | ja (Manifest, Service Worker, Offline-Erfassung) |
+| Handbuch durchsuchbar | ja (seit 0.5.5, über beide Handbücher) | nur über den PDF-Betrachter |
+| Handbuch druckbar | ja (seit 0.5.5, Druckansicht, „Als PDF speichern“) | ja (PDF mit Inhaltsverzeichnis) |
+| Als App installierbar (PWA) | ja (seit 0.5.5; Manifest, Service Worker, Offline-Hinweis; keine Offline-Erfassung) | ja (Manifest, Service Worker, Offline-Erfassung) |
 
-**Folgerung:** Beide Anwendungen erfüllen den Rahmen schon weitgehend. Für recruiting fehlen vor allem
-die PWA, die Handbuchsuche und der Druck; außerdem muss die Zwei-Faktor-Pflicht unabschaltbar werden
-und Sys-Rechte dürfen nur noch an lokale Konten gehen. Für das VAMIREO-Gesamtsystem fehlt vor allem die
+**Folgerung:** VAMIREO.recruiting erfüllt die Grundausstattung mit 0.5.5 bis auf die gemeinsame
+Anmeldung über den zentralen Anmeldedienst (TA-OE-11) und die Linkliste zu anderen Anwendungen in
+freier Form (dort drei feste Felder). Für das VAMIREO-Gesamtsystem fehlt vor allem die
 Zwei-Faktor-Anmeldung. Ein Umstieg des Gesamtsystems auf die Technik von recruiting ist nicht verlangt
 (TA-OE-09 gilt für neue Anwendungen). Die Angleichung wird je Anwendung im Entwicklungsplan eingeplant.
 
@@ -534,9 +561,10 @@ Zwei-Faktor-Anmeldung. Ein Umstieg des Gesamtsystems auf die Technik von recruit
 | TA-OE-03 | Organisationslogo oder VAMIREO-Logo oben links? | **Entschieden 11.12.2026:** Oben links austauschbar (Organisationslogo), VAMIREO sonst sichtbar als Branding (TA-K01, TA-O05). |
 | TA-OE-04 | Gemeinsame Anmeldung (Single Sign-on) über alle Anwendungen? | **Entschieden 11.12.2026:** Ja, als Anforderung über einen zentralen Anmeldedienst mit OpenID Connect (Abschnitt 7.5). Die lokale Administration bleibt in jeder Anwendung. |
 | TA-OE-05 | Eigenständige Anwendungen oder Module eines Gesamtsystems? | **Entschieden 11.12.2026:** Eigenständig, um Konflikte zwischen den Anwendungen zu vermeiden (TA-G03). |
-| TA-OE-06 | Handbuch zusätzlich als fertige PDF-Datei? | Vorschlag: Drucken bzw. „als PDF speichern“ aus dem Browser reicht (TA-H06). |
+| TA-OE-06 | Handbuch zusätzlich als fertige PDF-Datei? | Vorschlag: Drucken bzw. „als PDF speichern“ aus dem Browser reicht (TA-H06). So umgesetzt in recruiting 0.5.5. |
 | TA-OE-07 | Navigationsfarbe nachträglich in Sys änderbar? | Vorschlag: nein, fest je Anwendung (TA-F01). |
 | TA-OE-08 | Einheitliche Lizenz? | **Entschieden 11.12.2026:** GNU GPL v3 für alle Anwendungen (TA-G11); VAMIREO.sys von GPL v2 auf v3 umgestellt. |
 | TA-OE-09 | Welcher Technologie-Stand für neue Anwendungen? | **Entschieden 11.12.2026:** Muster von VAMIREO.recruiting (Abschnitt 2.1). |
 | TA-OE-10 | Push-Benachrichtigungen aufs Smartphone? | **Entschieden 11.12.2026:** Nein, klassisch per E-Mail (TA-BN04). |
 | TA-OE-11 | Einzelheiten zum VAMIREO-Anmeldedienst: Software (Vorschlag Keycloak), eigenes Repository, Adresse (z. B. `anmeldung.<domäne>`), Zeitpunkt der Einführung und welche Anwendungen zuerst angebunden werden. | **Offen.** Vorschlag: eigenes Repository `VAMIREO.login`; Einführung, sobald zwei Anwendungen im Echtbetrieb sind; zuerst VAMIREO.recruiting. |
+| TA-OE-12 | Windows-Anmeldung in der Terminalserver-Umgebung? | **Entschieden 11.12.2026:** Ja, als erste Stufe direkt in der Anwendung über Kerberos (Abschnitt 7.5.1), zuerst in VAMIREO.recruiting 0.5.5. Der zentrale Anmeldedienst bleibt das Ziel (TA-OE-11). |
